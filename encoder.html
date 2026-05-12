@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Encoder — Ultra Bild Codec</title>
+<style>
+
+/* ============================================
+   CSS VARIABLEN & RESET
+   ============================================ */
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+:root {
+    --bg:          #ffffff;
+    --bg-soft:     #f8f8f8;
+    --bg-subtle:   #f0f0f0;
+    --bg-drop:     #f4f8ff;
+    --border:      #e0e0e0;
+    --border-dark: #c8c8c8;
+    --border-drop: #a0b8e0;
+    --text:        #111111;
+    --text-mid:    #555555;
+    --text-soft:   #888888;
+    --accent:      #111111;
+    --green:       #1a7a3a;
+    --green-bg:    #edf7f1;
+    --red:         #b91c1c;
+    --red-bg:      #fef2f2;
+    --radius:      10px;
+    --radius-lg:   14px;
+    --font-mono:   'Courier New', Courier, monospace;
+}
+
+html, body { height: 100%; }
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ============================================
+   HEADER
+   ============================================ */
+
+header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.logo {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    font-family: var(--font-mono);
+    color: var(--text);
+    text-decoration: none;
+}
+
+.logo span { color: var(--text-soft); font-weight: 400; }
+
+nav { display: flex; gap: 8px; }
+
+nav a {
+    font-size: 13px;
+    text-decoration: none;
+    color: var(--text-mid);
+    padding: 5px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    transition: background 0.12s, color 0.12s;
+}
+
+nav a:hover { background: var(--bg-subtle); color: var(--text); }
+nav a.active { background: var(--text); color: #fff; border-color: var(--text); }
+
+/* ============================================
+   HAUPT-LAYOUT
+   ============================================ */
+
+main {
+    flex: 1;
+    max-width: 820px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 40px 36px 60px;
+}
+
+.page-title {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    margin-bottom: 6px;
+}
+
+.page-subtitle {
+    font-size: 14px;
+    color: var(--text-soft);
+    margin-bottom: 36px;
+}
+
+/* ============================================
+   SEKTION-BLÖCKE
+   ============================================ */
+
+.section {
+    margin-bottom: 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+}
+
+.section-header {
+    padding: 14px 20px;
+    background: var(--bg-soft);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.section-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-mid);
+}
+
+.section-body {
+    padding: 20px;
+    background: var(--bg);
+}
+
+/* ============================================
+   AUTO-DOWNLOAD TOGGLE
+   ============================================ */
+
+.toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.toggle-label {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text);
+}
+
+.toggle-desc {
+    font-size: 12px;
+    color: var(--text-soft);
+    margin-left: 4px;
+}
+
+/* Custom Toggle Switch */
+.toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+.toggle-track {
+    position: absolute;
+    inset: 0;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-dark);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.toggle-track::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--border-dark);
+    transition: transform 0.15s, background 0.15s;
+}
+
+.toggle-switch input:checked + .toggle-track {
+    background: var(--text);
+    border-color: var(--text);
+}
+
+.toggle-switch input:checked + .toggle-track::after {
+    transform: translateX(20px);
+    background: #fff;
+}
+
+/* ============================================
+   DROP ZONE
+   ============================================ */
+
+#dropZone {
+    border: 2px dashed var(--border-dark);
+    border-radius: var(--radius-lg);
+    background: var(--bg-soft);
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+}
+
+#dropZone.dragover {
+    border-color: var(--border-drop);
+    background: var(--bg-drop);
+}
+
+#dropZone.processing {
+    pointer-events: none;
+    opacity: 0.7;
+}
+
+.drop-icon {
+    font-size: 36px;
+    margin-bottom: 14px;
+    line-height: 1;
+}
+
+.drop-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.drop-subtitle {
+    font-size: 13px;
+    color: var(--text-soft);
+    margin-bottom: 18px;
+}
+
+.drop-btn {
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 20px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-dark);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.12s;
+}
+
+.drop-btn:hover { background: var(--bg-subtle); }
+
+/* Versteckter File-Input */
+#fileInput { display: none; }
+
+/* ============================================
+   FORTSCHRITT / STATUS
+   ============================================ */
+
+#statusArea {
+    display: none;
+    margin-top: 16px;
+}
+
+.status-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    margin-bottom: 6px;
+    font-size: 13px;
+}
+
+.status-item.ok {
+    background: var(--green-bg);
+    color: var(--green);
+}
+
+.status-item.err {
+    background: var(--red-bg);
+    color: var(--red);
+}
+
+.status-item.pending {
+    background: var(--bg-soft);
+    color: var(--text-mid);
+}
+
+.status-icon { font-size: 14px; flex-shrink: 0; }
+.status-name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-info { font-family: var(--font-mono); font-size: 11px; flex-shrink: 0; }
+
+/* ============================================
+   MANUELLER BEREICH (einzelne Datei)
+   ============================================ */
+
+.encode-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 22px;
+    border-radius: var(--radius);
+    border: none;
+    background: var(--text);
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.12s;
+}
+
+.encode-btn:hover { background: #333; }
+.encode-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.download-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 22px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-dark);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.12s;
+    text-decoration: none;
+}
+
+.download-btn:hover { background: var(--bg-subtle); }
+
+#singleResult {
+    display: none;
+    margin-top: 18px;
+    padding: 16px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.result-info {
+    font-size: 12.5px;
+    color: var(--text-mid);
+    font-family: var(--font-mono);
+    margin-bottom: 12px;
+}
+
+.result-info span { color: var(--text); font-weight: 700; }
+
+.btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 12px;
+}
+
+/* Preview */
+#singlePreview {
+    max-width: 100%;
+    max-height: 280px;
+    object-fit: contain;
+    display: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-top: 14px;
+}
+
+/* ============================================
+   FOOTER
+   ============================================ */
+
+footer {
+    border-top: 1px solid var(--border);
+    padding: 20px 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+footer p {
+    font-size: 12px;
+    color: var(--text-soft);
+    font-family: var(--font-mono);
+}
+
+footer nav a {
+    font-size: 12px;
+    color: var(--text-soft);
+    text-decoration: none;
+    padding: 0;
+    border: none;
+}
+
+footer nav a:hover { color: var(--text); background: none; }
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+
+@media (max-width: 600px) {
+    header { padding: 14px 18px; }
+    main { padding: 28px 18px 50px; }
+    footer { padding: 16px 18px; }
+}
+
+</style>
+</head>
+<body>
+
+<!-- ============================================
+     HEADER
+     ============================================ -->
+<header>
+    <a href="index.html" class="logo">Ultra Bild <span>Codec</span></a>
+    <nav>
+        <a href="encoder.html" class="active">Encoder</a>
+        <a href="decoder.html">Decoder</a>
+    </nav>
+</header>
+
+
+<!-- ============================================
+     MAIN
+     ============================================ -->
+<main>
+
+    <h1 class="page-title">Encoder</h1>
+    <p class="page-subtitle">
+        Bilder in kompakte TXT-Dateien umwandeln —
+        PNG, JPG und WebP werden unterstützt.
+    </p>
+
+
+    <!-- ======================================
+         AUTO-DOWNLOAD MODUS
+         ====================================== -->
+    <div class="section">
+        <div class="section-header">
+            <span class="section-title">Auto-Download</span>
+        </div>
+        <div class="section-body">
+            <div class="toggle-row">
+                <label class="toggle-switch" for="autoDownloadToggle">
+                    <input type="checkbox" id="autoDownloadToggle">
+                    <span class="toggle-track"></span>
+                </label>
+                <span class="toggle-label">
+                    Auto Download aktivieren
+                    <span class="toggle-desc">
+                        — Bild wird sofort kodiert &amp; TXT automatisch heruntergeladen
+                    </span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ======================================
+         DRAG & DROP ZONE (Mehrere Dateien)
+         ====================================== -->
+    <div class="section">
+        <div class="section-header">
+            <span class="section-title">Drag &amp; Drop — Mehrere Dateien</span>
+        </div>
+        <div class="section-body">
+
+            <div id="dropZone">
+                <div class="drop-icon">↑</div>
+                <div class="drop-title">Bilder hier ablegen</div>
+                <div class="drop-subtitle">
+                    PNG, JPG oder WebP — auch mehrere Dateien gleichzeitig
+                </div>
+                <label class="drop-btn" for="fileInputMulti">
+                    Dateien auswählen
+                </label>
+                <input
+                    type="file"
+                    id="fileInputMulti"
+                    accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                    multiple
+                >
+            </div>
+
+            <!-- Fortschritts- und Statusanzeige -->
+            <div id="statusArea"></div>
+
+        </div>
+    </div>
+
+
+    <!-- ======================================
+         EINZELNE DATEI (manuell)
+         ====================================== -->
+    <div class="section">
+        <div class="section-header">
+            <span class="section-title">Einzelne Datei manuell kodieren</span>
+        </div>
+        <div class="section-body">
+
+            <input
+                type="file"
+                id="fileInputSingle"
+                accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+            >
+
+            <div id="singleResult">
+                <div class="result-info" id="singleInfo"></div>
+                <img id="singlePreview" alt="Vorschau">
+                <div class="btn-row">
+                    <a id="downloadLink" class="download-btn" download>
+                        ↓ TXT herunterladen
+                    </a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</main>
+
+
+<!-- ============================================
+     FOOTER
+     ============================================ -->
+<footer>
+    <p>Ultra Bild Codec — Encoder</p>
+    <nav>
+        <a href="index.html">Startseite</a>
+    </nav>
+</footer>
+
+
+<!-- ============================================
+     JAVASCRIPT
+     ============================================ -->
+<script>
+
+"use strict";
+
+// ============================================
+// HILFSFUNKTIONEN — CORE ENCODER LOGIK
+// (entspricht encoder-v4.py: direktes Base64
+//  der Originaldatei, kein Pixel-Lesen)
+// ============================================
+
+/**
+ * Liest eine Datei als ArrayBuffer (efficient).
+ * @param {File} file
+ * @returns {Promise<ArrayBuffer>}
+ */
+function lesenAlsArrayBuffer(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload  = (e) => resolve(e.target.result);
+        reader.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+/**
+ * Konvertiert ArrayBuffer → Base64-String
+ * Chunked, um Call-Stack-Überläufe bei großen
+ * Dateien zu vermeiden (Safari-kompatibel).
+ * @param {ArrayBuffer} buffer
+ * @returns {string}
+ */
+function arrayBufferZuBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const CHUNK = 8192;
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(binary);
+}
+
+/**
+ * Ermittelt den Dateityp anhand des Dateinamens.
+ * @param {string} name
+ * @returns {string} "png" | "jpg" | "webp" | "bin"
+ */
+function ermittleDateityp(name) {
+    const lower = name.toLowerCase();
+    if (lower.endsWith(".png"))  return "png";
+    if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "jpg";
+    if (lower.endsWith(".webp")) return "webp";
+    return "bin";
+}
+
+/**
+ * Erzeugt das kompakte JSON-Format (identisch
+ * mit dem Python-Encoder: {t, d}).
+ * @param {string} base64
+ * @param {string} typ
+ * @returns {string}
+ */
+function bildZuCode(base64, typ) {
+    return JSON.stringify({ t: typ, d: base64 }, null, 0);
+    // Ohne unnötige Leerzeichen (separators=(",",":") in Python)
+}
+
+/**
+ * Löst einen Datei-Download im Browser aus.
+ * Gibt die Object-URL zurück, die nach dem
+ * Download widerrufen werden muss.
+ * @param {string} code
+ * @param {string} dateiname  z.B. "katze.txt"
+ * @returns {string} objectURL (zum späteren Freigeben)
+ */
+function downloadAuslösen(code, dateiname) {
+    const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement("a");
+    a.href     = url;
+    a.download = dateiname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return url; // Aufrufer muss URL.revokeObjectURL aufrufen
+}
+
+/**
+ * Erzeugt den TXT-Dateinamen aus dem Bildnamen.
+ * "katze.png" → "katze.txt"
+ * @param {string} bildName
+ * @returns {string}
+ */
+function txtDateiname(bildName) {
+    return bildName.replace(/\.[^/.]+$/, "") + ".txt";
+}
+
+
+// ============================================
+// REFERENZEN AUF DOM-ELEMENTE
+// ============================================
+
+const autoDownloadToggle = document.getElementById("autoDownloadToggle");
+const dropZone           = document.getElementById("dropZone");
+const fileInputMulti     = document.getElementById("fileInputMulti");
+const statusArea         = document.getElementById("statusArea");
+const fileInputSingle    = document.getElementById("fileInputSingle");
+const singleResult       = document.getElementById("singleResult");
+const singleInfo         = document.getElementById("singleInfo");
+const singlePreview      = document.getElementById("singlePreview");
+const downloadLink       = document.getElementById("downloadLink");
+
+
+// ============================================
+// AUTO-DOWNLOAD STATUS (Toggle)
+// ============================================
+
+let autoDownloadAktiv = false;
+
+autoDownloadToggle.addEventListener("change", () => {
+    autoDownloadAktiv = autoDownloadToggle.checked;
+});
+
+
+// ============================================
+// DRAG & DROP ZONE — EVENTS
+// ============================================
+
+// Drag Over: Klasse für Optik setzen
+["dragenter", "dragover"].forEach(evt => {
+    dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add("dragover");
+    });
+});
+
+// Drag Leave / Drop Ende
+["dragleave", "dragend"].forEach(evt => {
+    dropZone.addEventListener(evt, () => {
+        dropZone.classList.remove("dragover");
+    });
+});
+
+// Drop: Dateien empfangen
+dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dropZone.classList.remove("dragover");
+
+    const dateien = Array.from(e.dataTransfer.files).filter(f =>
+        f.type === "image/png"  ||
+        f.type === "image/jpeg" ||
+        f.type === "image/webp"
+    );
+
+    if (dateien.length === 0) {
+        statusAusgabe([{ name: "—", zustand: "err", info: "Keine gültigen Bilder (PNG/JPG/WebP)" }]);
+        return;
+    }
+
+    verarbeiteDateien(dateien);
+});
+
+// Dateiauswahl-Dialog (Multi)
+fileInputMulti.addEventListener("change", (e) => {
+    const dateien = Array.from(e.target.files);
+    if (dateien.length > 0) verarbeiteDateien(dateien);
+    // Reset, damit dieselbe Datei nochmal ausgewählt werden kann
+    e.target.value = "";
+});
+
+
+// ============================================
+// MEHRERE DATEIEN VERARBEITEN
+// ============================================
+
+/**
+ * Verarbeitet ein Array von Bild-Dateien.
+ * Zeigt Fortschritt, kodiert und lädt optional herunter.
+ * @param {File[]} dateien
+ */
+async function verarbeiteDateien(dateien) {
+
+    // Status-Bereich vorbereiten
+    statusArea.style.display = "block";
+
+    // Anfangs: alle als "ausstehend" zeigen
+    const einträge = dateien.map(f => ({
+        name: f.name,
+        zustand: "pending",
+        info: "Wird verarbeitet …"
+    }));
+    statusAusgabe(einträge);
+
+    // Jede Datei sequenziell verarbeiten
+    // (besser für Speicher als parallele Verarbeitung)
+    for (let i = 0; i < dateien.length; i++) {
+        const file = dateien[i];
+
+        try {
+            // Datei einlesen
+            const buffer = await lesenAlsArrayBuffer(file);
+            const base64  = arrayBufferZuBase64(buffer);
+            const typ     = ermittleDateityp(file.name);
+            const code    = bildZuCode(base64, typ);
+            const ausgabe = txtDateiname(file.name);
+
+            // Eintrags-Status aktualisieren
+            einträge[i].zustand = "ok";
+            einträge[i].info    = `${(code.length / 1024).toFixed(1)} KB`;
+            statusAusgabe(einträge);
+
+            // Auto-Download oder manuell?
+            if (autoDownloadAktiv) {
+                const url = downloadAuslösen(code, ausgabe);
+                // Speicher freigeben nach kurzer Verzögerung
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+            } else {
+                // Einzelergebnis-Bereich füllen (nur letzte Datei)
+                zeigeEinzelErgebnis(file, code, ausgabe);
+            }
+
+        } catch (fehler) {
+            einträge[i].zustand = "err";
+            einträge[i].info    = "Fehler!";
+            statusAusgabe(einträge);
+            console.error("Fehler bei", file.name, fehler);
+        }
+    }
+}
+
+
+// ============================================
+// STATUS-LISTE RENDERN
+// ============================================
+
+/**
+ * Rendert die Status-Elemente.
+ * @param {Array<{name, zustand, info}>} einträge
+ */
+function statusAusgabe(einträge) {
+    const iconMap = { ok: "✓", err: "✕", pending: "…" };
+
+    statusArea.innerHTML = einträge.map(e => `
+        <div class="status-item ${e.zustand}">
+            <span class="status-icon">${iconMap[e.zustand] || "…"}</span>
+            <span class="status-name">${escapeHtml(e.name)}</span>
+            <span class="status-info">${escapeHtml(e.info)}</span>
+        </div>
+    `).join("");
+}
+
+
+// ============================================
+// EINZELERGEBNIS (kein Auto-Download)
+// ============================================
+
+/**
+ * Zeigt das Ergebnis einer einzelnen Datei
+ * unterhalb der Drop-Zone an.
+ * @param {File}   file    Originaldatei
+ * @param {string} code    Fertiger Code-String
+ * @param {string} ausgabe Dateiname für Download
+ */
+function zeigeEinzelErgebnis(file, code, ausgabe) {
+
+    singleResult.style.display = "block";
+
+    // Infos
+    singleInfo.innerHTML = `
+        Datei: <span>${escapeHtml(ausgabe)}</span> &nbsp;|&nbsp;
+        Original: <span>${(file.size / 1024).toFixed(1)} KB</span> &nbsp;|&nbsp;
+        Code: <span>${(code.length / 1024).toFixed(1)} KB</span>
+    `;
+
+    // Vorschau
+    const previewUrl = URL.createObjectURL(file);
+    singlePreview.src = previewUrl;
+    singlePreview.style.display = "block";
+    singlePreview.onload = () => URL.revokeObjectURL(previewUrl);
+
+    // Download-Link vorbereiten
+    const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+    const alteUrl = downloadLink.href;
+    if (alteUrl && alteUrl.startsWith("blob:")) URL.revokeObjectURL(alteUrl);
+    downloadLink.href     = URL.createObjectURL(blob);
+    downloadLink.download = ausgabe;
+}
+
+
+// ============================================
+// EINZELNE DATEI — MANUELLER FILE-INPUT
+// ============================================
+
+fileInputSingle.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+        const buffer  = await lesenAlsArrayBuffer(file);
+        const base64  = arrayBufferZuBase64(buffer);
+        const typ     = ermittleDateityp(file.name);
+        const code    = bildZuCode(base64, typ);
+        const ausgabe = txtDateiname(file.name);
+
+        if (autoDownloadAktiv) {
+            const url = downloadAuslösen(code, ausgabe);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        } else {
+            zeigeEinzelErgebnis(file, code, ausgabe);
+        }
+
+    } catch (fehler) {
+        alert("Fehler beim Kodieren der Datei!");
+        console.error(fehler);
+    }
+
+    e.target.value = "";
+});
+
+
+// ============================================
+// HILFSFUNKTION: HTML ESCAPEN
+// ============================================
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+</script>
+</body>
+</html>

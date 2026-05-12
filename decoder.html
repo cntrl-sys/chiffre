@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Decoder — Ultra Bild Codec</title>
+<style>
+
+/* ============================================
+   CSS VARIABLEN & RESET
+   ============================================ */
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+:root {
+    --bg:          #ffffff;
+    --bg-soft:     #f8f8f8;
+    --bg-subtle:   #f0f0f0;
+    --bg-drop:     #f4f8ff;
+    --border:      #e0e0e0;
+    --border-dark: #c8c8c8;
+    --border-drop: #a0b8e0;
+    --text:        #111111;
+    --text-mid:    #555555;
+    --text-soft:   #888888;
+    --green:       #1a7a3a;
+    --green-bg:    #edf7f1;
+    --red:         #b91c1c;
+    --red-bg:      #fef2f2;
+    --radius:      10px;
+    --radius-lg:   14px;
+    --font-mono:   'Courier New', Courier, monospace;
+}
+
+html, body { height: 100%; }
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ============================================
+   HEADER
+   ============================================ */
+
+header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.logo {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    font-family: var(--font-mono);
+    color: var(--text);
+    text-decoration: none;
+}
+
+.logo span { color: var(--text-soft); font-weight: 400; }
+
+nav { display: flex; gap: 8px; }
+
+nav a {
+    font-size: 13px;
+    text-decoration: none;
+    color: var(--text-mid);
+    padding: 5px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    transition: background 0.12s, color 0.12s;
+}
+
+nav a:hover { background: var(--bg-subtle); color: var(--text); }
+nav a.active { background: var(--text); color: #fff; border-color: var(--text); }
+
+/* ============================================
+   LAYOUT: 2 SPALTEN
+   ============================================ */
+
+.layout {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Linke Sidebar: Ordner-Explorer */
+.sidebar {
+    width: 260px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-soft);
+    overflow: hidden;
+}
+
+.sidebar-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.sidebar-scroll {
+    overflow-y: auto;
+    flex: 1;
+    padding: 8px 0;
+}
+
+/* Ordner */
+.folder-item {
+    user-select: none;
+}
+
+.folder-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--text);
+    transition: background 0.10s;
+}
+
+.folder-toggle:hover { background: var(--bg-subtle); }
+
+.folder-arrow {
+    font-size: 9px;
+    color: var(--text-soft);
+    transition: transform 0.15s;
+    width: 12px;
+    text-align: center;
+}
+
+.folder-item.open > .folder-toggle .folder-arrow {
+    transform: rotate(90deg);
+}
+
+.folder-icon { font-size: 14px; }
+
+/* Ordner-Inhalt */
+.folder-children {
+    display: none;
+    padding-left: 16px;
+}
+
+.folder-item.open > .folder-children {
+    display: block;
+}
+
+/* Datei-Eintrag */
+.file-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px 6px 8px;
+    font-size: 12.5px;
+    color: var(--text-mid);
+    cursor: pointer;
+    border-radius: 6px;
+    margin: 1px 4px;
+    transition: background 0.10s, color 0.10s;
+}
+
+.file-item:hover { background: var(--bg-subtle); color: var(--text); }
+.file-item.active { background: var(--text); color: #fff; }
+
+.file-icon { font-size: 12px; flex-shrink: 0; }
+.file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Ordner-Laden-Button */
+.folder-load-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    font-size: 11px;
+    color: var(--text-soft);
+    cursor: pointer;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: none;
+    margin: 4px 8px 4px 24px;
+    transition: background 0.10s, color 0.10s;
+}
+
+.folder-load-btn:hover { background: var(--bg-subtle); color: var(--text); }
+
+/* ============================================
+   RECHTE SEITE: HAUPT-BEREICH
+   ============================================ */
+
+.content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+}
+
+.content-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 32px 36px 60px;
+}
+
+.page-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+}
+
+.page-subtitle {
+    font-size: 13.5px;
+    color: var(--text-soft);
+    margin-bottom: 28px;
+}
+
+/* ============================================
+   SEKTION-BLÖCKE
+   ============================================ */
+
+.section {
+    margin-bottom: 24px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+}
+
+.section-header {
+    padding: 12px 18px;
+    background: var(--bg-soft);
+    border-bottom: 1px solid var(--border);
+}
+
+.section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-mid);
+}
+
+.section-body {
+    padding: 18px;
+    background: var(--bg);
+}
+
+/* ============================================
+   TXT DRAG & DROP
+   ============================================ */
+
+#txtDropZone {
+    border: 2px dashed var(--border-dark);
+    border-radius: var(--radius-lg);
+    background: var(--bg-soft);
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+#txtDropZone.dragover {
+    border-color: var(--border-drop);
+    background: var(--bg-drop);
+}
+
+.drop-icon { font-size: 28px; margin-bottom: 10px; }
+.drop-title { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
+.drop-subtitle { font-size: 12.5px; color: var(--text-soft); margin-bottom: 14px; }
+
+.drop-btn {
+    display: inline-block;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 18px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-dark);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.12s;
+}
+
+.drop-btn:hover { background: var(--bg-subtle); }
+
+#txtFileInput { display: none; }
+
+/* ============================================
+   MANUELL — TEXT EINFÜGEN
+   ============================================ */
+
+textarea {
+    width: 100%;
+    height: 140px;
+    resize: vertical;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-soft);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.12s;
+}
+
+textarea:focus { border-color: var(--border-dark); }
+
+.btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 9px 20px;
+    border-radius: var(--radius);
+    border: none;
+    background: var(--text);
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.12s;
+    margin-top: 10px;
+}
+
+.btn-primary:hover { background: #333; }
+
+/* ============================================
+   GALERIE
+   ============================================ */
+
+#gallerySection { display: none; }
+
+.gallery-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.gallery-count {
+    font-size: 13px;
+    color: var(--text-soft);
+    font-family: var(--font-mono);
+}
+
+.clear-btn {
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-dark);
+    background: var(--bg);
+    color: var(--text-mid);
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+}
+
+.clear-btn:hover { background: var(--bg-subtle); color: var(--text); }
+
+/* Grid */
+.gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+}
+
+/* Einzelnes Galerie-Bild */
+.gallery-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--bg-soft);
+}
+
+.gallery-img-wrap {
+    aspect-ratio: 4/3;
+    overflow: hidden;
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.gallery-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.gallery-info {
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+}
+
+.gallery-info-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gallery-info-meta {
+    font-size: 11px;
+    color: var(--text-soft);
+    font-family: var(--font-mono);
+    margin-top: 2px;
+}
+
+/* Fehler-Karte */
+.gallery-card.error .gallery-img-wrap {
+    background: var(--red-bg);
+    color: var(--red);
+    font-size: 12px;
+    padding: 10px;
+    text-align: center;
+}
+
+/* ============================================
+   EINZELBILD VORSCHAU (Manuell / Sidebar)
+   ============================================ */
+
+#singlePreviewSection { display: none; }
+
+#singlePreviewImg {
+    max-width: 100%;
+    max-height: 420px;
+    object-fit: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: block;
+}
+
+.preview-info {
+    font-size: 12.5px;
+    color: var(--text-mid);
+    font-family: var(--font-mono);
+    margin-top: 10px;
+}
+
+/* ============================================
+   FOOTER
+   ============================================ */
+
+footer {
+    border-top: 1px solid var(--border);
+    padding: 18px 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+footer p {
+    font-size: 12px;
+    color: var(--text-soft);
+    font-family: var(--font-mono);
+}
+
+footer nav a {
+    font-size: 12px;
+    color: var(--text-soft);
+    text-decoration: none;
+    padding: 0;
+    border: none;
+}
+
+footer nav a:hover { color: var(--text); background: none; }
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+
+@media (max-width: 700px) {
+    .layout { flex-direction: column; }
+    .sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        max-height: 220px;
+    }
+    .content-scroll { padding: 20px 18px 50px; }
+    header { padding: 14px 18px; }
+    footer { padding: 14px 18px; }
+}
+
+</style>
+</head>
+<body>
+
+<!-- ============================================
+     HEADER
+     ============================================ -->
+<header>
+    <a href="index.html" class="logo">Ultra Bild <span>Codec</span></a>
+    <nav>
+        <a href="encoder.html">Encoder</a>
+        <a href="decoder.html" class="active">Decoder</a>
+    </nav>
+</header>
+
+
+<!-- ============================================
+     LAYOUT
+     ============================================ -->
+<div class="layout">
+
+    <!-- ========================================
+         LINKE SIDEBAR: ORDNER-EXPLORER
+         ======================================== -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <span>Gespeicherte Bilder</span>
+        </div>
+        <div class="sidebar-scroll" id="explorerContainer">
+            <!-- Wird per JS aus bildOrdner befüllt -->
+        </div>
+    </aside>
+
+
+    <!-- ========================================
+         RECHTE SEITE: HAUPT-BEREICH
+         ======================================== -->
+    <div class="content">
+        <div class="content-scroll">
+
+            <h1 class="page-title">Decoder</h1>
+            <p class="page-subtitle">
+                TXT-Dateien laden, Code einfügen oder gespeicherte Bilder auswählen.
+            </p>
+
+
+            <!-- ====================================
+                 DRAG & DROP (TXT-Dateien)
+                 ==================================== -->
+            <div class="section">
+                <div class="section-header">
+                    <span class="section-title">Drag &amp; Drop — TXT-Dateien</span>
+                </div>
+                <div class="section-body">
+
+                    <div id="txtDropZone">
+                        <div class="drop-icon">↓</div>
+                        <div class="drop-title">TXT-Dateien hier ablegen</div>
+                        <div class="drop-subtitle">
+                            Mehrere Dateien gleichzeitig möglich — werden als Galerie angezeigt
+                        </div>
+                        <label class="drop-btn" for="txtFileInput">
+                            Dateien auswählen
+                        </label>
+                        <input type="file" id="txtFileInput" accept=".txt,text/plain" multiple>
+                    </div>
+
+                </div>
+            </div>
+
+
+            <!-- ====================================
+                 CODE MANUELL EINFÜGEN
+                 ==================================== -->
+            <div class="section">
+                <div class="section-header">
+                    <span class="section-title">Code manuell einfügen</span>
+                </div>
+                <div class="section-body">
+
+                    <textarea
+                        id="codeInput"
+                        placeholder='Bild-Code hier einfügen … z.B. {"t":"png","d":"iVBOR..."}'
+                    ></textarea>
+
+                    <button class="btn-primary" id="decodeBtn">
+                        Bild generieren
+                    </button>
+
+                </div>
+            </div>
+
+
+            <!-- ====================================
+                 EINZELBILD VORSCHAU
+                 ==================================== -->
+            <div class="section" id="singlePreviewSection">
+                <div class="section-header">
+                    <span class="section-title">Vorschau</span>
+                </div>
+                <div class="section-body">
+                    <img id="singlePreviewImg" alt="Dekodiertes Bild">
+                    <div class="preview-info" id="singlePreviewInfo"></div>
+                </div>
+            </div>
+
+
+            <!-- ====================================
+                 GALERIE (mehrere Bilder)
+                 ==================================== -->
+            <div class="section" id="gallerySection">
+                <div class="section-header">
+                    <span class="section-title">Galerie</span>
+                </div>
+                <div class="section-body">
+
+                    <div class="gallery-toolbar">
+                        <span class="gallery-count" id="galleryCount"></span>
+                        <button class="clear-btn" id="clearGalleryBtn">
+                            Galerie leeren
+                        </button>
+                    </div>
+
+                    <div class="gallery-grid" id="galleryGrid"></div>
+
+                </div>
+            </div>
+
+        </div><!-- /.content-scroll -->
+    </div><!-- /.content -->
+
+</div><!-- /.layout -->
+
+
+<!-- ============================================
+     FOOTER
+     ============================================ -->
+<footer>
+    <p>Ultra Bild Codec — Decoder</p>
+    <nav>
+        <a href="index.html">Startseite</a>
+    </nav>
+</footer>
+
+
+<!-- ============================================
+     JAVASCRIPT
+     ============================================ -->
+<script>
+
+"use strict";
+
+// ============================================
+// ORDNERSTRUKTUR KONFIGURATION
+// ============================================
+//
+// Verschachtelte Struktur:
+//
+// Einfache Datei:
+//   "Name": "pfad/zur/datei.txt"
+//
+// Unterordner:
+//   "Ordner": {
+//       "Datei": "pfad/datei.txt",
+//       "Unterordner": { ... }
+//   }
+//
+// Dateipfade sind relativ zur HTML-Datei.
+//
+// ============================================
+
+const bildOrdner = {
+
+    "Beispiele": {
+        "spltzr":  "bildcode-2.txt"
+
+    },
+
+
+    "clbrty": {
+        "spltzr": {
+            "001":    "bildcode-2.txt"
+        },
+        "dddr": {
+            "001":    "bildcode-3.txt",
+            "002":    "dddr/image.txt",
+            "003":    "dddr/image-2.txt",
+            "004":    "dddr/image-3.txt",
+            "005":    "dddr/image-4.txt"
+        }
+    },
+
+
+
+
+    "Logo": {
+        "Logo":    "logo.txt"
+    }
+
+    /*
+    Weitere Beispiele:
+
+    "Natur": {
+        "Wald":   "bilder/natur/wald.txt",
+        "Meer":   "bilder/natur/meer.txt",
+        "Berge": {
+            "Alpen":   "bilder/natur/berge/alpen.txt",
+            "Pyrenäen":"bilder/natur/berge/pyrenäen.txt"
+        }
+    },
+
+    "Tiere": {
+        "Katze": "bilder/tiere/katze.txt",
+        "Hund":  "bilder/tiere/hund.txt"
+    }
+    */
+};
+
+
+// ============================================
+// DOM-REFERENZEN
+// ============================================
+
+const explorerContainer  = document.getElementById("explorerContainer");
+const txtDropZone        = document.getElementById("txtDropZone");
+const txtFileInput       = document.getElementById("txtFileInput");
+const codeInput          = document.getElementById("codeInput");
+const decodeBtn          = document.getElementById("decodeBtn");
+const singlePreviewSection = document.getElementById("singlePreviewSection");
+const singlePreviewImg   = document.getElementById("singlePreviewImg");
+const singlePreviewInfo  = document.getElementById("singlePreviewInfo");
+const gallerySection     = document.getElementById("gallerySection");
+const galleryGrid        = document.getElementById("galleryGrid");
+const galleryCount       = document.getElementById("galleryCount");
+const clearGalleryBtn    = document.getElementById("clearGalleryBtn");
+
+
+// ============================================
+// GALERIE-STATE
+// ============================================
+
+// Speichert aktuelle Bild-URLs für Galerie
+let galerieEinträge = [];
+
+
+// ============================================
+// KERN-FUNKTION: BILD DEKODIEREN
+// (identisch mit decoder-v6.html)
+// ============================================
+
+/**
+ * Dekodiert einen JSON-Code-String und gibt
+ * die Data-URL zurück.
+ * @param {string} code
+ * @returns {{ imageURL: string, type: string, codeLen: number }}
+ */
+function dekodiereBild(code) {
+    const data = JSON.parse(code.trim());
+
+    const type   = data.t;
+    const base64 = data.d;
+
+    if (!type || !base64) {
+        throw new Error("Ungültiger Code: t oder d fehlt");
+    }
+
+    const imageURL = `data:image/${type};base64,${base64}`;
+    return { imageURL, type, codeLen: base64.length };
+}
+
+
+// ============================================
+// EINZELBILD ANZEIGEN
+// ============================================
+
+/**
+ * Zeigt ein einzelnes dekodiertes Bild an.
+ * @param {string} imageURL
+ * @param {string} type
+ * @param {number} codeLen
+ * @param {string} [name]
+ */
+function zeigeSingleBild(imageURL, type, codeLen, name) {
+
+    // Galerie ausblenden, Einzel-Vorschau zeigen
+    singlePreviewSection.style.display = "block";
+
+    singlePreviewImg.src = imageURL;
+
+    singlePreviewInfo.textContent =
+        `${name ? name + " — " : ""}` +
+        `Typ: ${type.toUpperCase()} | ` +
+        `Codegröße: ${codeLen.toLocaleString()} Zeichen`;
+}
+
+
+// ============================================
+// GALERIE: BILDER HINZUFÜGEN
+// ============================================
+
+/**
+ * Fügt ein Bild zur Galerie hinzu.
+ * @param {string} imageURL
+ * @param {string} type
+ * @param {number} codeLen
+ * @param {string} [name]
+ * @param {boolean} [isError]
+ * @param {string}  [errorMsg]
+ */
+function galerieBildHinzufügen(imageURL, type, codeLen, name, isError, errorMsg) {
+
+    galerieEinträge.push({ imageURL, name });
+
+    const card = document.createElement("div");
+    card.className = "gallery-card" + (isError ? " error" : "");
+
+    if (isError) {
+        card.innerHTML = `
+            <div class="gallery-img-wrap">
+                <span>Fehler beim Laden</span>
+            </div>
+            <div class="gallery-info">
+                <div class="gallery-info-name">${escapeHtml(name || "?")}</div>
+                <div class="gallery-info-meta">${escapeHtml(errorMsg || "")}</div>
+            </div>
+        `;
+    } else {
+        const img = document.createElement("img");
+        img.src = imageURL;
+        img.alt = name || "Bild";
+
+        const wrap = document.createElement("div");
+        wrap.className = "gallery-img-wrap";
+        wrap.appendChild(img);
+
+        card.innerHTML = `
+            <div class="gallery-info">
+                <div class="gallery-info-name">${escapeHtml(name || "Bild")}</div>
+                <div class="gallery-info-meta">${type.toUpperCase()} · ${(codeLen / 1024).toFixed(1)} KB</div>
+            </div>
+        `;
+        card.insertBefore(wrap, card.firstChild);
+    }
+
+    galleryGrid.appendChild(card);
+    aktualisierGalerieAnzeige();
+}
+
+function aktualisierGalerieAnzeige() {
+    const n = galleryGrid.childElementCount;
+    gallerySection.style.display = n > 0 ? "block" : "none";
+    galleryCount.textContent = `${n} Bild${n !== 1 ? "er" : ""}`;
+}
+
+clearGalleryBtn.addEventListener("click", () => {
+    galleryGrid.innerHTML = "";
+    galerieEinträge = [];
+    gallerySection.style.display = "none";
+});
+
+
+// ============================================
+// TXT-DATEI(EN) EINLESEN UND DEKODIEREN
+// ============================================
+
+/**
+ * Liest TXT-Dateien und dekodiert sie.
+ * Bei mehreren Dateien → Galerie,
+ * bei einer Datei → Einzel-Vorschau (wenn Galerie leer)
+ * @param {File[]} dateien
+ */
+async function txtDateienLaden(dateien) {
+
+    const nurTxt = dateien.filter(f =>
+        f.name.endsWith(".txt") || f.type === "text/plain" || f.type === ""
+    );
+
+    if (nurTxt.length === 0) {
+        alert("Bitte nur TXT-Dateien einlesen.");
+        return;
+    }
+
+    for (const file of nurTxt) {
+
+        try {
+            const code = await dateiAlsText(file);
+            const { imageURL, type, codeLen } = dekodiereBild(code);
+
+            if (nurTxt.length === 1 && galerieEinträge.length === 0) {
+                // Einzelne Datei → Einzel-Vorschau
+                zeigeSingleBild(imageURL, type, codeLen, file.name);
+            } else {
+                // Mehrere Dateien → Galerie
+                singlePreviewSection.style.display = "none";
+                galerieBildHinzufügen(imageURL, type, codeLen, file.name);
+            }
+
+        } catch (fehler) {
+            galerieBildHinzufügen(null, "", 0, file.name, true, fehler.message);
+            console.error("Fehler bei", file.name, fehler);
+        }
+    }
+}
+
+/**
+ * Liest eine Datei als Text (Promise).
+ * @param {File} file
+ * @returns {Promise<string>}
+ */
+function dateiAlsText(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload  = (e) => resolve(e.target.result);
+        reader.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
+        reader.readAsText(file, "utf-8");
+    });
+}
+
+
+// ============================================
+// TXT DRAG & DROP — EVENTS
+// ============================================
+
+["dragenter", "dragover"].forEach(evt => {
+    txtDropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        txtDropZone.classList.add("dragover");
+    });
+});
+
+["dragleave", "dragend"].forEach(evt => {
+    txtDropZone.addEventListener(evt, () => {
+        txtDropZone.classList.remove("dragover");
+    });
+});
+
+txtDropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    txtDropZone.classList.remove("dragover");
+    const dateien = Array.from(e.dataTransfer.files);
+    if (dateien.length > 0) txtDateienLaden(dateien);
+});
+
+txtFileInput.addEventListener("change", (e) => {
+    const dateien = Array.from(e.target.files);
+    if (dateien.length > 0) txtDateienLaden(dateien);
+    e.target.value = "";
+});
+
+
+// ============================================
+// MANUELL: CODE EINFÜGEN → BILD GENERIEREN
+// ============================================
+
+decodeBtn.addEventListener("click", () => {
+
+    const code = codeInput.value.trim();
+
+    if (!code) {
+        alert("Bitte einen Code einfügen.");
+        return;
+    }
+
+    try {
+        const { imageURL, type, codeLen } = dekodiereBild(code);
+        zeigeSingleBild(imageURL, type, codeLen, "Manuell eingefügt");
+    } catch (fehler) {
+        alert("Fehler beim Dekodieren: " + fehler.message);
+        console.error(fehler);
+    }
+});
+
+
+// ============================================
+// ORDNER-EXPLORER AUFBAUEN
+// ============================================
+
+/**
+ * Baut den Explorer-Baum rekursiv auf.
+ * @param {Object|string} knoten  - Objekt (Ordner) oder String (Dateipfad)
+ * @param {string}        name    - Anzeigename
+ * @param {number}        tiefe   - Einrückungstiefe
+ * @returns {HTMLElement}
+ */
+function explorerKnotenErstellen(knoten, name, tiefe) {
+
+    if (typeof knoten === "string") {
+        // Blatt: Datei
+        return dateiEintragErstellen(name, knoten);
+    }
+
+    // Ast: Ordner
+    return ordnerEintragErstellen(name, knoten, tiefe);
+}
+
+function dateiEintragErstellen(name, pfad) {
+    const el = document.createElement("div");
+    el.className = "file-item";
+    el.innerHTML = `
+        <span class="file-icon">○</span>
+        <span class="file-name">${escapeHtml(name)}</span>
+    `;
+    el.addEventListener("click", () => {
+        // Aktiv markieren
+        document.querySelectorAll(".file-item").forEach(i => i.classList.remove("active"));
+        el.classList.add("active");
+        // Datei laden
+        txtPfadLaden(pfad, name);
+    });
+    return el;
+}
+
+function ordnerEintragErstellen(name, kinder, tiefe) {
+
+    const item = document.createElement("div");
+    item.className = "folder-item";
+
+    // Toggle-Zeile
+    const toggle = document.createElement("div");
+    toggle.className = "folder-toggle";
+    toggle.innerHTML = `
+        <span class="folder-arrow">▶</span>
+        <span class="folder-icon">▿</span>
+        <span>${escapeHtml(name)}</span>
+    `;
+    item.appendChild(toggle);
+
+    // Kinder-Bereich
+    const childrenDiv = document.createElement("div");
+    childrenDiv.className = "folder-children";
+
+    // "Gesamten Ordner laden"-Button
+    const loadAllBtn = document.createElement("button");
+    loadAllBtn.className = "folder-load-btn";
+    loadAllBtn.textContent = "↓ Ordner als Galerie laden";
+    loadAllBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        ordnerAlsGalerieLaden(kinder, name);
+    });
+    childrenDiv.appendChild(loadAllBtn);
+
+    // Kinder rekursiv
+    for (const [kindName, kindWert] of Object.entries(kinder)) {
+        childrenDiv.appendChild(
+            explorerKnotenErstellen(kindWert, kindName, tiefe + 1)
+        );
+    }
+
+    item.appendChild(childrenDiv);
+
+    // Toggle-Klick
+    toggle.addEventListener("click", () => {
+        item.classList.toggle("open");
+    });
+
+    return item;
+}
+
+/**
+ * Befüllt den Explorer aus bildOrdner.
+ */
+function explorerAufbauen() {
+    explorerContainer.innerHTML = "";
+    for (const [name, wert] of Object.entries(bildOrdner)) {
+        explorerContainer.appendChild(
+            explorerKnotenErstellen(wert, name, 0)
+        );
+    }
+}
+
+explorerAufbauen();
+
+
+// ============================================
+// GESPEICHERTE TXT-DATEI VIA FETCH LADEN
+// ============================================
+
+/**
+ * Lädt eine TXT-Datei per Fetch und dekodiert sie.
+ * @param {string} pfad  Relativer Pfad zur TXT-Datei
+ * @param {string} name  Anzeigename
+ */
+async function txtPfadLaden(pfad, name) {
+
+    try {
+        const response = await fetch(pfad);
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: Datei nicht gefunden`);
+        }
+
+        const code = await response.text();
+        codeInput.value = code; // Textfeld aktualisieren (wie im Original)
+
+        const { imageURL, type, codeLen } = dekodiereBild(code);
+        zeigeSingleBild(imageURL, type, codeLen, name);
+
+    } catch (fehler) {
+        alert(`Fehler beim Laden von "${name}": ${fehler.message}`);
+        console.error(fehler);
+    }
+}
+
+
+// ============================================
+// GESAMTEN ORDNER ALS GALERIE LADEN
+// ============================================
+
+/**
+ * Lädt alle Blatt-Dateien eines Ordners
+ * und zeigt sie als Galerie an.
+ * @param {Object} ordner
+ * @param {string} ordnerName
+ */
+async function ordnerAlsGalerieLaden(ordner, ordnerName) {
+
+    // Alle Pfade aus dem Ordner (rekursiv) sammeln
+    const pfade = ordnerPfadeSammeln(ordner);
+
+    if (pfade.length === 0) {
+        alert("Keine Dateien in diesem Ordner.");
+        return;
+    }
+
+    // Galerie-Sektion sichtbar machen
+    singlePreviewSection.style.display = "none";
+    gallerySection.style.display = "block";
+
+    // Jede Datei laden (asynchron, sequenziell für Speicher)
+    for (const { name, pfad } of pfade) {
+
+        try {
+            const response = await fetch(pfad);
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const code = await response.text();
+            const { imageURL, type, codeLen } = dekodiereBild(code);
+            galerieBildHinzufügen(imageURL, type, codeLen, name);
+
+        } catch (fehler) {
+            galerieBildHinzufügen(null, "", 0, name, true, fehler.message);
+            console.error("Fehler bei", name, fehler);
+        }
+    }
+}
+
+/**
+ * Sammelt rekursiv alle Blatt-Pfade eines Ordners.
+ * @param {Object|string} knoten
+ * @param {string}        [präfix]
+ * @returns {Array<{name, pfad}>}
+ */
+function ordnerPfadeSammeln(knoten, präfix) {
+    const ergebnis = [];
+
+    for (const [name, wert] of Object.entries(knoten)) {
+        if (typeof wert === "string") {
+            ergebnis.push({ name: präfix ? `${präfix} / ${name}` : name, pfad: wert });
+        } else {
+            const unterPfade = ordnerPfadeSammeln(wert, präfix ? `${präfix} / ${name}` : name);
+            ergebnis.push(...unterPfade);
+        }
+    }
+
+    return ergebnis;
+}
+
+
+// ============================================
+// HILFSFUNKTION: HTML ESCAPEN
+// ============================================
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+</script>
+</body>
+</html>
